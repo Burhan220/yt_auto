@@ -31,6 +31,13 @@ jobs:
       - name: Install Python deps
         run: pip install --no-cache-dir requests edge-tts
 
+      - name: Validate required secrets
+        run: |
+          if [ -z "$GEMINI_API_KEY" ] || [ -z "$PIXABAY_API_KEY" ]; then
+            echo "Missing GEMINI_API_KEY or PIXABAY_API_KEY in repository secrets"
+            exit 1
+          fi
+
       - name: Generate Short
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
