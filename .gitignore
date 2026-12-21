@@ -1,0 +1,8 @@
+video_work/
+output/
+*.mp4
+*.mp3
+*.wav
+*.env
+config.env
+__pycache__/

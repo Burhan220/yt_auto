@@ -1,0 +1,47 @@
+name: Auto YouTube Short
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: 'موضوع الفيديو (اتركه فارغاً لاختيار موضوع تلقائي)'
+        required: false
+        default: 'AUTO'
+  schedule:
+    - cron: '0 6 * * *'
+
+jobs:
+  build-short:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install FFmpeg and fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fontconfig
+
+      - name: Install Python deps
+        run: pip install --no-cache-dir requests edge-tts
+
+      - name: Generate Short
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          TOPIC: ${{ github.event.inputs.topic || 'AUTO' }}
+        run: |
+          python make_video.py "$TOPIC"
+
+      - name: Upload Video Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: youtube-short-${{ github.run_number }}
+          path: output/*.mp4
+          retention-days: 7
