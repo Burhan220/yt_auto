@@ -32,6 +32,9 @@ jobs:
         run: pip install --no-cache-dir requests edge-tts
 
       - name: Validate required secrets
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         run: |
           if [ -z "$GEMINI_API_KEY" ] || [ -z "$PIXABAY_API_KEY" ]; then
             echo "Missing GEMINI_API_KEY or PIXABAY_API_KEY in repository secrets"
