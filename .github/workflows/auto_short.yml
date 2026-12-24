@@ -49,6 +49,14 @@ jobs:
         run: |
           python make_video.py "$TOPIC"
 
+      - name: Set Worker Secret
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_PAT: ${{ secrets.GITHUB_PAT }}
+        run: |
+          echo "$GITHUB_PAT" | npx --yes wrangler secret put GITHUB_PAT --name anqalla
+
       - name: Upload Video Artifact
         uses: actions/upload-artifact@v4
         with:
