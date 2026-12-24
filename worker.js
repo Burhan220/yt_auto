@@ -35,9 +35,9 @@ export default {
           return json({ error: `GitHub API ${dispatchRes.status}: ${err}` }, dispatchRes.status);
         }
 
-        // البحث عن التشغيل الجديد خلال 10 ثوانٍ
+        // البحث عن التشغيل الجديد لمدة تصل إلى 20 ثانية (بدلاً من 10)
         let runId = null;
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 10; i++) {
           await new Promise((r) => setTimeout(r, 2000));
           const runsRes = await fetch(
             `https://api.github.com/repos/${repo}/actions/workflows/auto_short.yml/runs?per_page=5`,
@@ -77,13 +77,13 @@ export default {
       if (!run) return json({ status: "not_found" }, 404);
 
       return json({
-        status: run.status,        // queued | in_progress | completed
-        conclusion: run.conclusion, // success | failure | null
+        status: run.status,
+        conclusion: run.conclusion,
         run_id: run.id,
       });
     }
 
-    // 3) تنزيل الفيديو
+    // 3) تنزيل الفيديو (كما هو)
     if (url.pathname === "/api/download" && request.method === "GET") {
       const runId = url.searchParams.get("run_id");
       if (!runId || runId === "latest") {
@@ -116,7 +116,6 @@ export default {
       });
     }
 
-    // 4) ملفات الواجهة
     return env.ASSETS.fetch(request);
   },
 };
