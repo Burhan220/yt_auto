@@ -5,7 +5,7 @@ export default {
     const repo = "Burhan220/yt_auto";
 
     if (!githubToken && url.pathname.startsWith("/api/")) {
-      return json({ error: "GITHUB_PAT غير مضاف في Variables and Secrets" }, 500);
+      return json({ error: "GITHUB_PAT غير مضاف" }, 500);
     }
 
     const ghHeaders = {
@@ -14,7 +14,7 @@ export default {
       "User-Agent": "yt-auto-worker",
     };
 
-    // 1) بدء التوليد
+    // 1) بدء التوليد: يُرجع run_id فوراً دون انتظار
     if (url.pathname === "/api/generate" && request.method === "POST") {
       try {
         const body = await request.json();
@@ -28,7 +28,7 @@ export default {
             body: JSON.stringify({
               ref: "main",
               inputs: { topic },
-              return_run_details: true, // ✅ مفتاح الحل
+              return_run_details: true, // ✅ يرجع run_id مباشرة
             }),
           }
         );
@@ -42,7 +42,7 @@ export default {
         const runId = data.workflow_run_id || data.run_id;
 
         if (!runId) {
-          return json({ error: "لم يتم إرجاع run_id من GitHub API" }, 502);
+          return json({ error: "لم يتم إرجاع run_id" }, 502);
         }
 
         return json({ run_id: runId });
@@ -51,7 +51,7 @@ export default {
       }
     }
 
-    // 2) حالة التشغيل
+    // 2) حالة التشغيل (يُستدعى من المتصفح)
     if (url.pathname === "/api/status" && request.method === "GET") {
       const runId = url.searchParams.get("run_id");
       if (!runId || runId === "latest") {
@@ -62,14 +62,12 @@ export default {
         `https://api.github.com/repos/${repo}/actions/runs/${runId}`,
         { headers: ghHeaders }
       );
-      if (!res.ok) {
-        return json({ error: `GitHub API ${res.status}` }, res.status);
-      }
+      if (!res.ok) return json({ error: `GitHub API ${res.status}` }, res.status);
 
       const data = await res.json();
       return json({
-        status: data.status,
-        conclusion: data.conclusion,
+        status: data.status,        // queued | in_progress | completed
+        conclusion: data.conclusion, // success | failure | null
         run_id: data.id,
       });
     }
@@ -85,9 +83,7 @@ export default {
         `https://api.github.com/repos/${repo}/actions/runs/${runId}/artifacts`,
         { headers: ghHeaders }
       );
-      if (!artRes.ok) {
-        return new Response(`فشل جلب الملفات: ${artRes.status}`, { status: artRes.status });
-      }
+      if (!artRes.ok) return new Response(`فشل جلب الملفات: ${artRes.status}`, { status: artRes.status });
 
       const artData = await artRes.json();
       if (!artData.artifacts?.length) {
@@ -99,9 +95,7 @@ export default {
         `https://api.github.com/repos/${repo}/actions/artifacts/${artifact.id}/zip`,
         { headers: ghHeaders, redirect: "follow" }
       );
-      if (!zipRes.ok) {
-        return new Response(`فشل التنزيل: ${zipRes.status}`, { status: zipRes.status });
-      }
+      if (!zipRes.ok) return new Response(`فشل التنزيل: ${zipRes.status}`, { status: zipRes.status });
 
       return new Response(zipRes.body, {
         headers: {
