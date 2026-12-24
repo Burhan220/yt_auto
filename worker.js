@@ -19,14 +19,17 @@ export default {
       try {
         const body = await request.json();
         const topic = (body.topic || "AUTO").trim();
-        const t0 = Date.now();
 
         const dispatchRes = await fetch(
           `https://api.github.com/repos/${repo}/actions/workflows/auto_short.yml/dispatches`,
           {
             method: "POST",
             headers: { ...ghHeaders, "Content-Type": "application/json" },
-            body: JSON.stringify({ ref: "main", inputs: { topic } }),
+            body: JSON.stringify({
+              ref: "main",
+              inputs: { topic },
+              return_run_details: true, // ✅ مفتاح الحل
+            }),
           }
         );
 
@@ -35,27 +38,14 @@ export default {
           return json({ error: `GitHub API ${dispatchRes.status}: ${err}` }, dispatchRes.status);
         }
 
-        // البحث عن التشغيل الجديد لمدة تصل إلى 20 ثانية (بدلاً من 10)
-        let runId = null;
-        for (let i = 0; i < 10; i++) {
-          await new Promise((r) => setTimeout(r, 2000));
-          const runsRes = await fetch(
-            `https://api.github.com/repos/${repo}/actions/workflows/auto_short.yml/runs?per_page=5`,
-            { headers: ghHeaders }
-          );
-          if (runsRes.ok) {
-            const data = await runsRes.json();
-            const match = (data.workflow_runs || []).find(
-              (r) => new Date(r.created_at).getTime() >= t0 - 5000
-            );
-            if (match) {
-              runId = match.id;
-              break;
-            }
-          }
+        const data = await dispatchRes.json();
+        const runId = data.workflow_run_id || data.run_id;
+
+        if (!runId) {
+          return json({ error: "لم يتم إرجاع run_id من GitHub API" }, 502);
         }
 
-        return json({ run_id: runId || "latest" });
+        return json({ run_id: runId });
       } catch (e) {
         return json({ error: e.message }, 500);
       }
@@ -64,26 +54,27 @@ export default {
     // 2) حالة التشغيل
     if (url.pathname === "/api/status" && request.method === "GET") {
       const runId = url.searchParams.get("run_id");
-      const apiUrl =
-        runId && runId !== "latest"
-          ? `https://api.github.com/repos/${repo}/actions/runs/${runId}`
-          : `https://api.github.com/repos/${repo}/actions/workflows/auto_short.yml/runs?per_page=1`;
+      if (!runId || runId === "latest") {
+        return json({ error: "رقم التشغيل غير صالح" }, 400);
+      }
 
-      const res = await fetch(apiUrl, { headers: ghHeaders });
-      if (!res.ok) return json({ error: `GitHub API ${res.status}` }, res.status);
+      const res = await fetch(
+        `https://api.github.com/repos/${repo}/actions/runs/${runId}`,
+        { headers: ghHeaders }
+      );
+      if (!res.ok) {
+        return json({ error: `GitHub API ${res.status}` }, res.status);
+      }
 
       const data = await res.json();
-      const run = runId && runId !== "latest" ? data : data.workflow_runs?.[0];
-      if (!run) return json({ status: "not_found" }, 404);
-
       return json({
-        status: run.status,
-        conclusion: run.conclusion,
-        run_id: run.id,
+        status: data.status,
+        conclusion: data.conclusion,
+        run_id: data.id,
       });
     }
 
-    // 3) تنزيل الفيديو (كما هو)
+    // 3) تنزيل الفيديو
     if (url.pathname === "/api/download" && request.method === "GET") {
       const runId = url.searchParams.get("run_id");
       if (!runId || runId === "latest") {
@@ -94,7 +85,9 @@ export default {
         `https://api.github.com/repos/${repo}/actions/runs/${runId}/artifacts`,
         { headers: ghHeaders }
       );
-      if (!artRes.ok) return new Response(`فشل جلب الملفات: ${artRes.status}`, { status: artRes.status });
+      if (!artRes.ok) {
+        return new Response(`فشل جلب الملفات: ${artRes.status}`, { status: artRes.status });
+      }
 
       const artData = await artRes.json();
       if (!artData.artifacts?.length) {
@@ -106,7 +99,9 @@ export default {
         `https://api.github.com/repos/${repo}/actions/artifacts/${artifact.id}/zip`,
         { headers: ghHeaders, redirect: "follow" }
       );
-      if (!zipRes.ok) return new Response(`فشل التنزيل: ${zipRes.status}`, { status: zipRes.status });
+      if (!zipRes.ok) {
+        return new Response(`فشل التنزيل: ${zipRes.status}`, { status: zipRes.status });
+      }
 
       return new Response(zipRes.body, {
         headers: {
