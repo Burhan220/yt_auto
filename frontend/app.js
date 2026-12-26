@@ -6,10 +6,8 @@ const downloadLink = document.getElementById('downloadLink');
 const publishButtons = document.getElementById('publishButtons');
 
 const STORAGE_KEY = 'yt_auto_current_run';
-
 let pollInterval = null;
 
-// عند تحميل الصفحة: استعادة الحالة المحفوظة
 window.addEventListener('DOMContentLoaded', () => {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
@@ -31,7 +29,6 @@ generateBtn.addEventListener('click', async () => {
     publishButtons.classList.add('hidden');
     statusText.textContent = '⏳ جاري إرسال الطلب...';
 
-    // إلغاء أي استطلاع قديم
     if (pollInterval) clearInterval(pollInterval);
 
     try {
@@ -43,7 +40,6 @@ generateBtn.addEventListener('click', async () => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'فشل بدء التوليد');
 
-        // حفظ run_id في التخزين المحلي
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ runId: data.run_id, topic }));
         statusText.textContent = '🔄 جاري التوليد... قد يستغرق الأمر دقيقتين.';
         pollStatus(data.run_id);
@@ -53,7 +49,6 @@ generateBtn.addEventListener('click', async () => {
 });
 
 async function pollStatus(runId) {
-    // إيقاف أي استطلاع سابق
     if (pollInterval) clearInterval(pollInterval);
 
     const check = async () => {
@@ -67,19 +62,29 @@ async function pollStatus(runId) {
                 localStorage.removeItem(STORAGE_KEY);
                 if (data.conclusion === 'success') {
                     statusText.textContent = '✅ تم توليد الفيديو بنجاح!';
-                    downloadLink.href = `/api/download?run_id=${data.run_id}`;
-                    downloadLink.classList.remove('hidden');
+                    try {
+                        const dlRes = await fetch(`/api/download?run_id=${data.run_id}`);
+                        const dlData = await dlRes.json();
+                        if (dlRes.ok && dlData.download_url) {
+                            downloadLink.href = dlData.download_url;
+                            downloadLink.target = '_blank';
+                            downloadLink.classList.remove('hidden');
+                        } else {
+                            statusText.textContent = '⚠️ تم التوليد لكن تعذر جلب رابط التحميل';
+                        }
+                    } catch (e) {
+                        statusText.textContent = '⚠️ خطأ في جلب رابط التحميل';
+                    }
                     publishButtons.classList.remove('hidden');
                 } else {
                     statusText.textContent = '❌ فشل التوليد على GitHub Actions.';
                 }
             }
         } catch (err) {
-            // لا نوقف الاستطلاع، قد يكون خطأ شبكة مؤقت
             console.warn('Polling error:', err);
         }
     };
 
-    await check(); // فحص فوري
-    pollInterval = setInterval(check, 5000); // كل 5 ثوانٍ (أسرع من 10)
+    await check();
+    pollInterval = setInterval(check, 5000);
 }

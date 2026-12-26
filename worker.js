@@ -5,7 +5,7 @@ export default {
     const repo = "Burhan220/yt_auto";
 
     if (!githubToken && url.pathname.startsWith("/api/")) {
-      return json({ error: "GITHUB_PAT غير مضاف" }, 500);
+      return json({ error: "GITHUB_PAT غير مضاف في Variables and Secrets" }, 500);
     }
 
     const ghHeaders = {
@@ -14,7 +14,7 @@ export default {
       "User-Agent": "yt-auto-worker",
     };
 
-    // 1) بدء التوليد: يُرجع run_id فوراً دون انتظار
+    // 1) بدء التوليد
     if (url.pathname === "/api/generate" && request.method === "POST") {
       try {
         const body = await request.json();
@@ -28,7 +28,7 @@ export default {
             body: JSON.stringify({
               ref: "main",
               inputs: { topic },
-              return_run_details: true, // ✅ يرجع run_id مباشرة
+              return_run_details: true,
             }),
           }
         );
@@ -42,7 +42,7 @@ export default {
         const runId = data.workflow_run_id || data.run_id;
 
         if (!runId) {
-          return json({ error: "لم يتم إرجاع run_id" }, 502);
+          return json({ error: "لم يتم إرجاع run_id من GitHub API" }, 502);
         }
 
         return json({ run_id: runId });
@@ -51,7 +51,7 @@ export default {
       }
     }
 
-    // 2) حالة التشغيل (يُستدعى من المتصفح)
+    // 2) حالة التشغيل
     if (url.pathname === "/api/status" && request.method === "GET") {
       const runId = url.searchParams.get("run_id");
       if (!runId || runId === "latest") {
@@ -66,42 +66,33 @@ export default {
 
       const data = await res.json();
       return json({
-        status: data.status,        // queued | in_progress | completed
-        conclusion: data.conclusion, // success | failure | null
+        status: data.status,
+        conclusion: data.conclusion,
         run_id: data.id,
       });
     }
 
-    // 3) تنزيل الفيديو
+    // 3) رابط تنزيل الفيديو (إرجاع رابط مباشر)
     if (url.pathname === "/api/download" && request.method === "GET") {
       const runId = url.searchParams.get("run_id");
       if (!runId || runId === "latest") {
-        return new Response("رقم التشغيل غير صالح", { status: 400 });
+        return json({ error: "رقم التشغيل غير صالح" }, 400);
       }
 
       const artRes = await fetch(
         `https://api.github.com/repos/${repo}/actions/runs/${runId}/artifacts`,
         { headers: ghHeaders }
       );
-      if (!artRes.ok) return new Response(`فشل جلب الملفات: ${artRes.status}`, { status: artRes.status });
+      if (!artRes.ok) return json({ error: `GitHub API ${artRes.status}` }, artRes.status);
 
       const artData = await artRes.json();
       if (!artData.artifacts?.length) {
-        return new Response("لم يتم العثور على الفيديو.", { status: 404 });
+        return json({ error: "لم يتم العثور على الفيديو." }, 404);
       }
 
       const artifact = artData.artifacts[0];
-      const zipRes = await fetch(
-        `https://api.github.com/repos/${repo}/actions/artifacts/${artifact.id}/zip`,
-        { headers: ghHeaders, redirect: "follow" }
-      );
-      if (!zipRes.ok) return new Response(`فشل التنزيل: ${zipRes.status}`, { status: zipRes.status });
-
-      return new Response(zipRes.body, {
-        headers: {
-          "Content-Type": "application/zip",
-          "Content-Disposition": `attachment; filename="short_${runId}.zip"`,
-        },
+      return json({
+        download_url: `https://github.com/${repo}/actions/artifacts/${artifact.id}/zip`,
       });
     }
 
